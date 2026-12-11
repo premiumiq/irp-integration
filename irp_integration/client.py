@@ -26,6 +26,31 @@ Retries:
     backoff for ``429`` and ``5xx`` responses, across all HTTP methods. Do not
     add another retry layer on top of these calls.
 
+Names and IDs:
+    A public manager method that identifies an EDM, portfolio or analysis
+    accepts either its name or its ID:
+        - **Exactly one of each pair.** ``edm_name`` or ``exposure_id``,
+          ``portfolio_name`` or ``portfolio_id``, ``analysis_name`` or
+          ``analysis_id``. Passing both, or neither, raises
+          ``IRPValidationError`` naming both parameters. Analysis names are
+          unique only within an EDM, so ``analysis_name`` also needs exactly one
+          of ``edm_name`` or ``exposure_id``. ``portfolio_name`` is resolved
+          within the EDM.
+        - **Identifiers are keyword-only.** The ``*`` goes immediately before
+          the first identifier parameter.
+        - **One resolver per resource.** ``EDMManager.resolve_exposure_id()``,
+          ``PortfolioManager.resolve_portfolio_id()`` and
+          ``AnalysisManager.resolve_analysis_id()``. A method calls the
+          resolver at entry and uses the ID from then on. ``_paginated``
+          methods resolve once, then pass the ID to the page method.
+        - **The ID path sends no lookup it does not need.** A portfolio
+          ``resourceUri`` is built from ``PORTFOLIO_URI``, not read from a
+          portfolio search. Search Analyses has no ``exposureId`` filter, so an
+          analysis lookup by ``exposure_id`` first gets the EDM name from
+          ``EDMManager.get_edm_by_id()``.
+
+    Job and workflow IDs have no names and stay ID-only.
+
 Auth/config:
     The API base URL (``RISK_MODELER_BASE_URL``) and resource group
     (``RISK_MODELER_RESOURCE_GROUP_ID``) are always required. Two

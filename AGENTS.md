@@ -24,9 +24,14 @@ authoritative guidance travels in the source itself — this file only points at
 - **Check terminal status after polling** — a poll returns on any terminal state
   (`FINISHED`, `FAILED`, or `CANCELLED`); inspect the returned `status` rather
   than assuming success.
-- **Names resolve to IDs** — high-level methods accept human-readable names (EDM,
-  portfolio, profile, treaty) and look up the IDs internally.
-  `submit_portfolio_analysis_job()` also accepts `model_profile_id`,
+- **Name or ID, exactly one** — a method that identifies an EDM, portfolio or
+  analysis takes exactly one of `edm_name`/`exposure_id`,
+  `portfolio_name`/`portfolio_id` or `analysis_name`/`analysis_id`; both or
+  neither raises `IRPValidationError`. `analysis_name` also needs exactly one of
+  `edm_name` or `exposure_id`. Identifiers are keyword-only. Resolve with
+  `EDMManager.resolve_exposure_id()`, `PortfolioManager.resolve_portfolio_id()`
+  and `AnalysisManager.resolve_analysis_id()` at method entry; do not copy the
+  search. `submit_portfolio_analysis_job()` also accepts `model_profile_id`,
   `output_profile_id`, `event_rate_scheme_id` and `analysis_type` in place of
   the profile and scheme names.
 
