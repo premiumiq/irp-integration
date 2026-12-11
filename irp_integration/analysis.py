@@ -35,7 +35,7 @@ from .grouping import (
     _region_facts,
     _text,
 )
-from .validators import validate_non_empty_string, validate_positive_int, validate_list_not_empty
+from .validators import validate_exactly_one, validate_non_empty_string, validate_positive_int, validate_list_not_empty
 from .utils import extract_id_from_location_header, paginate_search
 
 if TYPE_CHECKING:
@@ -246,7 +246,7 @@ class AnalysisManager:
         edm_name: str,
         portfolio_name: str,
         job_name: str,
-        analysis_profile_name: Optional[str] = None,
+        analysis_profile_name: Optional[str] = None, # TODO: rename to match `model_profile_id` parameter (proper naming of the entity); should be `model_profile_name`
         output_profile_name: Optional[str] = None,
         event_rate_scheme_name: Optional[str] = None,
         treaty_names: Optional[List[str]] = None,
@@ -834,6 +834,64 @@ class AnalysisManager:
             raise IRPAPIError(f"Multiple analyses found with name '{analysis_name}' for EDM '{edm_name}'")
 
         return analyses[0]
+
+    def resolve_analysis_id(
+        self,
+        *,
+        analysis_name: Optional[str] = None,
+        analysis_id: Optional[int] = None,
+        edm_name: Optional[str] = None,
+        exposure_id: Optional[int] = None,
+    ) -> int:
+        """
+        Return the ID of an analysis given its name or its ID.
+
+        Analysis names are unique only within an EDM, so ``analysis_name``
+        needs exactly one of ``edm_name`` or ``exposure_id``. ``analysis_id``
+        takes neither and sends no request.
+
+        Search Analyses has no ``exposureId`` filter, so with ``exposure_id``
+        it first gets the EDM name from ``EDMManager.get_edm_by_id()``, then
+        calls ``get_analysis_by_name()``.
+
+        Args:
+            analysis_name: Name of the analysis
+            analysis_id: ID of the analysis (``analysisId``, not
+                ``appAnalysisId``)
+            edm_name: Name of the EDM holding the analysis
+            exposure_id: Exposure ID of the EDM holding the analysis
+
+        Returns:
+            The analysis ID
+
+        Raises:
+            IRPValidationError: If both or neither of analysis_name and
+                analysis_id are given; if analysis_name is given without
+                exactly one of edm_name and exposure_id; if analysis_id is given
+                with edm_name or exposure_id; or if an argument is invalid
+            IRPAPIError: If the EDM or the analysis is not found or matches more
+                than once, or a search fails
+        """
+        validate_exactly_one(analysis_name, "analysis_name", analysis_id, "analysis_id")
+        if analysis_id is not None:
+            if edm_name is not None or exposure_id is not None:
+                raise IRPValidationError(
+                    "edm_name and exposure_id apply only with analysis_name; "
+                    "pass analysis_id alone"
+                )
+            validate_positive_int(analysis_id, "analysis_id")
+            return analysis_id
+
+        validate_exactly_one(edm_name, "edm_name", exposure_id, "exposure_id")
+        if exposure_id is not None:
+            edm_name = self.edm_manager.get_edm_by_id(exposure_id)['exposureName']
+        analysis = self.get_analysis_by_name(cast(str, analysis_name), cast(str, edm_name))
+        try:
+            return analysis['analysisId']
+        except (KeyError, TypeError) as e:
+            raise IRPAPIError(
+                f"Failed to extract analysis ID for analysis '{analysis_name}': {e}"
+            ) from e
 
     def delete_analysis(self, analysis_id: int) -> None:
         """

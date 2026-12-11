@@ -85,6 +85,28 @@ def validate_positive_int(value: Any, param_name: str) -> None:
         )
     
 
+def validate_exactly_one(first: Any, first_name: str, second: Any, second_name: str) -> None:
+    """
+    Validate that exactly one of a name/ID pair was given.
+
+    A value counts as given when it is not ``None``.
+
+    Args:
+        first: First value of the pair, usually the name
+        first_name: Parameter name of the first value
+        second: Second value of the pair, usually the ID
+        second_name: Parameter name of the second value
+
+    Raises:
+        IRPValidationError: If both values or neither value is given
+    """
+    if (first is None) == (second is None):
+        given = "both" if first is not None else "neither"
+        raise IRPValidationError(
+            f"Pass exactly one of {first_name} or {second_name}, got {given}"
+        )
+
+
 def validate_non_negative_int(value: Any, param_name: str) -> None:
     """
     Validate that a value is a non-negative integer.

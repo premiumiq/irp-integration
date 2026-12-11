@@ -8,10 +8,10 @@ associated data retrieval (cedants, LOBs).
 import json
 import logging
 import time
-from typing import Dict, Any, List, Tuple, TYPE_CHECKING
+from typing import Dict, Any, List, Optional, Tuple, TYPE_CHECKING
 from .constants import SEARCH_DATABASE_SERVERS, SEARCH_EXPOSURE_SETS, CREATE_EXPOSURE_SET, EXPOSURE_SET_URI, SEARCH_EDMS, CREATE_EDM, UPGRADE_EDM_DATA_VERSION, DELETE_EDM, GET_CEDANTS, GET_LOBS, WORKFLOW_IN_PROGRESS_STATUSES, CREATE_IMPORT_FOLDER, SUBMIT_IMPORT_JOB
 from .exceptions import IRPAPIError, IRPJobError, IRPReferenceDataError
-from .validators import validate_non_empty_string, validate_positive_int, validate_list_not_empty, validate_file_exists, validate_import_file_extension
+from .validators import validate_exactly_one, validate_non_empty_string, validate_positive_int, validate_list_not_empty, validate_file_exists, validate_import_file_extension
 from .utils import extract_id_from_location_header, paginate_search
 from .s3 import S3Manager
 
@@ -266,6 +266,71 @@ class EDMManager:
             ),
             "EDM search"
         )
+
+    def resolve_exposure_id(
+        self,
+        *,
+        edm_name: Optional[str] = None,
+        exposure_id: Optional[int] = None,
+    ) -> int:
+        """
+        Return the exposure ID of an EDM given its name or its ID.
+
+        With ``exposure_id`` it validates the ID and returns it without a
+        request. With ``edm_name`` it sends one Search EDMs request filtered on
+        ``exposureName``.
+
+        Args:
+            edm_name: Name of the EDM
+            exposure_id: Exposure ID of the EDM
+
+        Returns:
+            The EDM's exposure ID
+
+        Raises:
+            IRPValidationError: If both or neither of edm_name and exposure_id
+                are given, or the given one is invalid
+            IRPAPIError: If zero or more than one EDM has the name, or the
+                search fails
+        """
+        validate_exactly_one(edm_name, "edm_name", exposure_id, "exposure_id")
+        if exposure_id is not None:
+            validate_positive_int(exposure_id, "exposure_id")
+            return exposure_id
+
+        validate_non_empty_string(edm_name, "edm_name")
+        edms = self.search_edms(filter=f"exposureName=\"{edm_name}\"")
+        if len(edms) != 1:
+            raise IRPAPIError(f"Expected 1 EDM with name '{edm_name}', found {len(edms)}")
+        try:
+            return edms[0]['exposureId']
+        except (KeyError, TypeError) as e:
+            raise IRPAPIError(f"Failed to extract exposure ID for EDM '{edm_name}': {e}") from e
+
+    def get_edm_by_id(self, exposure_id: int) -> Dict[str, Any]:
+        """
+        Retrieve an EDM record by exposure ID.
+
+        Sends one Search EDMs request filtered on ``exposureId``. The record
+        carries ``exposureName``, which Search Analyses needs because it has no
+        ``exposureId`` filter.
+
+        Args:
+            exposure_id: Exposure ID of the EDM
+
+        Returns:
+            The EDM record from Search EDMs
+
+        Raises:
+            IRPValidationError: If exposure_id is not a positive integer
+            IRPAPIError: If zero or more than one EDM matches, or the search
+                fails
+        """
+        validate_positive_int(exposure_id, "exposure_id")
+        edms = self.search_edms(filter=f"exposureId = {exposure_id}")
+        if len(edms) != 1:
+            raise IRPAPIError(f"Expected 1 EDM with exposure ID {exposure_id}, found {len(edms)}")
+        return edms[0]
 
 
     def submit_create_edm_job(self, edm_name: str, server_name: str = "databridge-1") -> Tuple[int, Dict[str, Any]]:
