@@ -67,6 +67,8 @@ SEARCH_PORTFOLIOS = '/platform/riskdata/v1/exposures/{exposureId}/portfolios'
 SEARCH_ACCOUNTS_BY_PORTFOLIO = '/platform/riskdata/v1/exposures/{exposureId}/portfolios/{id}/accounts'
 CREATE_PORTFOLIO = '/platform/riskdata/v1/exposures/{exposureId}/portfolios'
 GET_PORTFOLIO_BY_ID = '/platform/riskdata/v1/exposures/{exposureId}/portfolios/{id}'
+# A portfolio's resourceUri; equals the uri field of a portfolio search record
+PORTFOLIO_URI = '/platform/riskdata/v1/exposures/{exposureId}/portfolios/{portfolioId}'
 GET_PORTFOLIO_METADATA = '/platform/riskdata/v1/exposures/{exposureId}/portfolios/{id}/metrics'
 ADD_FILTERED_ACCOUNTS = '/platform/riskdata/v1/exposures/{exposureId}/portfolios/{id}/filtered-accounts'
 MANAGE_ACCOUNTS_BY_PORTFOLIO = '/platform/riskdata/v1/exposures/{exposureId}/portfolios/{id}/accounts'

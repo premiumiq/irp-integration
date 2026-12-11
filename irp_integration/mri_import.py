@@ -10,7 +10,7 @@ import logging
 import os
 from typing import Dict, Any, Optional, Tuple, TYPE_CHECKING
 
-from .constants import CREATE_IMPORT_FOLDER, SUBMIT_IMPORT_JOB
+from .constants import CREATE_IMPORT_FOLDER, PORTFOLIO_URI, SUBMIT_IMPORT_JOB
 from .exceptions import IRPAPIError
 from .validators import validate_non_empty_string, validate_file_exists
 from .s3 import S3Manager
@@ -121,7 +121,7 @@ class MRIImportManager:
                 f"Failed to extract portfolio ID for portfolio '{portfolio_name}': {e}"
             ) from e
 
-        resource_uri = f'/platform/riskdata/v1/exposures/{exposure_id}/portfolios/{portfolio_id}'
+        resource_uri = PORTFOLIO_URI.format(exposureId=exposure_id, portfolioId=portfolio_id)
 
         # Step 3: Create import folder
         file_types = ["accountsFile", "locationsFile"]
