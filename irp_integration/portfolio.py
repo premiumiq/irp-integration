@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from .constants import GET_PORTFOLIO_BY_ID, GET_PORTFOLIO_METADATA, CREATE_PORTFOLIO, GET_GEOHAZ_JOB, SEARCH_PORTFOLIOS, GEOHAZ_PORTFOLIO, WORKFLOW_COMPLETED_STATUSES, WORKFLOW_IN_PROGRESS_STATUSES, SEARCH_ACCOUNTS_BY_PORTFOLIO, SEARCH_ACCOUNTS, SEARCH_POLICIES, SEARCH_LOCATIONS, ADD_FILTERED_ACCOUNTS, MANAGE_ACCOUNTS_BY_PORTFOLIO, PORTFOLIO_NAME_MAX_LENGTH, PORTFOLIO_NUMBER_MAX_LENGTH
 from .exceptions import IRPAPIError, IRPJobError, IRPValidationError
-from .validators import validate_geohaz_layers, validate_list_not_empty, validate_list_of_positive_ints, validate_max_length, validate_non_empty_string, validate_non_negative_int, validate_positive_int
+from .validators import validate_exactly_one, validate_geohaz_layers, validate_list_not_empty, validate_list_of_positive_ints, validate_max_length, validate_non_empty_string, validate_non_negative_int, validate_positive_int
 from .utils import extract_id_from_location_header, paginate_search
 
 if TYPE_CHECKING:
@@ -157,6 +157,54 @@ class PortfolioManager:
             ),
             f"Portfolio search for exposure ID {exposure_id}"
         )
+
+    def resolve_portfolio_id(
+        self,
+        *,
+        exposure_id: int,
+        portfolio_name: Optional[str] = None,
+        portfolio_id: Optional[int] = None,
+    ) -> int:
+        """
+        Return the ID of a portfolio given its name or its ID.
+
+        With ``portfolio_id`` it validates the ID and returns it without a
+        request. With ``portfolio_name`` it sends one Search Portfolios request
+        in the EDM, filtered on ``portfolioName``.
+
+        Args:
+            exposure_id: Exposure ID of the EDM holding the portfolio
+            portfolio_name: Name of the portfolio
+            portfolio_id: ID of the portfolio
+
+        Returns:
+            The portfolio ID
+
+        Raises:
+            IRPValidationError: If both or neither of portfolio_name and
+                portfolio_id are given, or an argument is invalid
+            IRPAPIError: If zero or more than one portfolio in the EDM has the
+                name, or the search fails
+        """
+        validate_positive_int(exposure_id, "exposure_id")
+        validate_exactly_one(portfolio_name, "portfolio_name", portfolio_id, "portfolio_id")
+        if portfolio_id is not None:
+            validate_positive_int(portfolio_id, "portfolio_id")
+            return portfolio_id
+
+        validate_non_empty_string(portfolio_name, "portfolio_name")
+        portfolios = self.search_portfolios(exposure_id=exposure_id, filter=f"portfolioName=\"{portfolio_name}\"")
+        if len(portfolios) != 1:
+            raise IRPAPIError(
+                f"Expected 1 portfolio with name '{portfolio_name}' in exposure ID "
+                f"{exposure_id}, found {len(portfolios)}"
+            )
+        try:
+            return portfolios[0]['portfolioId']
+        except (KeyError, TypeError) as e:
+            raise IRPAPIError(
+                f"Failed to extract portfolio ID for portfolio '{portfolio_name}': {e}"
+            ) from e
 
 
     def search_accounts_by_portfolio(

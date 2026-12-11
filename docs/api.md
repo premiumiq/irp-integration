@@ -114,6 +114,17 @@ Most write operations are asynchronous: submit a request, receive a ``201``/``20
 
 Retries are built into the underlying session — 5 attempts with exponential backoff for ``429`` and ``5xx`` responses, across all HTTP methods. Do not add another retry layer on top of these calls.
 
+**Names and IDs:**
+
+A public manager method that identifies an EDM, portfolio or analysis accepts either its name or its ID:
+
+- **Exactly one of each pair.** ``edm_name`` or ``exposure_id``, ``portfolio_name`` or ``portfolio_id``, ``analysis_name`` or ``analysis_id``. Passing both, or neither, raises ``IRPValidationError`` naming both parameters. Analysis names are unique only within an EDM, so ``analysis_name`` also needs exactly one of ``edm_name`` or ``exposure_id``. ``portfolio_name`` is resolved within the EDM.
+- **Identifiers are keyword-only.** The ``*`` goes immediately before the first identifier parameter.
+- **One resolver per resource.** ``EDMManager.resolve_exposure_id()``, ``PortfolioManager.resolve_portfolio_id()`` and ``AnalysisManager.resolve_analysis_id()``. A method calls the resolver at entry and uses the ID from then on. ``_paginated`` methods resolve once, then pass the ID to the page method.
+- **The ID path sends no lookup it does not need.** A portfolio ``resourceUri`` is built from ``PORTFOLIO_URI``, not read from a portfolio search. Search Analyses has no ``exposureId`` filter, so an analysis lookup by ``exposure_id`` first gets the EDM name from ``EDMManager.get_edm_by_id()``.
+
+Job and workflow IDs have no names and stay ID-only.
+
 **Auth/config:**
 
 The API base URL (``RISK_MODELER_BASE_URL``) and resource group (``RISK_MODELER_RESOURCE_GROUP_ID``) are always required. Two authentication strategies are supported, selected automatically in ``Client.__init__`` from which environment variables are populated:
@@ -501,6 +512,59 @@ Fetches all pages of results matching the filter criteria, paging via
  - **IRPAPIError:**  If a request fails, or if pagination cannot be shown to
    have read every page
 
+#### `resolve_exposure_id`
+
+```python
+def resolve_exposure_id(
+    self,
+    *,
+    edm_name: Optional[str] = None,
+    exposure_id: Optional[int] = None
+) -> int
+```
+
+Return the exposure ID of an EDM given its name or its ID.
+
+With ``exposure_id`` it validates the ID and returns it without a
+request. With ``edm_name`` it sends one Search EDMs request filtered on
+``exposureName``.
+
+**Arguments:**
+ - **edm_name:**  Name of the EDM
+ - **exposure_id:**  Exposure ID of the EDM
+
+**Returns:**
+> The EDM's exposure ID
+
+**Raises:**
+ - **IRPValidationError:**  If both or neither of edm_name and exposure_id
+   are given, or the given one is invalid
+ - **IRPAPIError:**  If zero or more than one EDM has the name, or the
+   search fails
+
+#### `get_edm_by_id`
+
+```python
+def get_edm_by_id(self, exposure_id: int) -> Dict[str, Any]
+```
+
+Retrieve an EDM record by exposure ID.
+
+Sends one Search EDMs request filtered on ``exposureId``. The record
+carries ``exposureName``, which Search Analyses needs because it has no
+``exposureId`` filter.
+
+**Arguments:**
+ - **exposure_id:**  Exposure ID of the EDM
+
+**Returns:**
+> The EDM record from Search EDMs
+
+**Raises:**
+ - **IRPValidationError:**  If exposure_id is not a positive integer
+ - **IRPAPIError:**  If zero or more than one EDM matches, or the search
+   fails
+
 #### `submit_create_edm_job`
 
 ```python
@@ -801,6 +865,38 @@ Fetches all pages of results matching the filter criteria, paging via
  - **IRPValidationError:**  If parameters are invalid
  - **IRPAPIError:**  If a request fails, or if pagination cannot be shown to
    have read every page
+
+#### `resolve_portfolio_id`
+
+```python
+def resolve_portfolio_id(
+    self,
+    *,
+    exposure_id: int,
+    portfolio_name: Optional[str] = None,
+    portfolio_id: Optional[int] = None
+) -> int
+```
+
+Return the ID of a portfolio given its name or its ID.
+
+With ``portfolio_id`` it validates the ID and returns it without a
+request. With ``portfolio_name`` it sends one Search Portfolios request
+in the EDM, filtered on ``portfolioName``.
+
+**Arguments:**
+ - **exposure_id:**  Exposure ID of the EDM holding the portfolio
+ - **portfolio_name:**  Name of the portfolio
+ - **portfolio_id:**  ID of the portfolio
+
+**Returns:**
+> The portfolio ID
+
+**Raises:**
+ - **IRPValidationError:**  If both or neither of portfolio_name and
+   portfolio_id are given, or an argument is invalid
+ - **IRPAPIError:**  If zero or more than one portfolio in the EDM has the
+   name, or the search fails
 
 #### `search_accounts_by_portfolio`
 
@@ -2091,6 +2187,47 @@ Get an analysis by name and EDM name.
 **Raises:**
  - **IRPValidationError:**  If inputs are invalid
  - **IRPAPIError:**  If analysis not found or multiple matches
+
+#### `resolve_analysis_id`
+
+```python
+def resolve_analysis_id(
+    self,
+    *,
+    analysis_name: Optional[str] = None,
+    analysis_id: Optional[int] = None,
+    edm_name: Optional[str] = None,
+    exposure_id: Optional[int] = None
+) -> int
+```
+
+Return the ID of an analysis given its name or its ID.
+
+Analysis names are unique only within an EDM, so ``analysis_name``
+needs exactly one of ``edm_name`` or ``exposure_id``. ``analysis_id``
+takes neither and sends no request.
+
+Search Analyses has no ``exposureId`` filter, so with ``exposure_id``
+it first gets the EDM name from ``EDMManager.get_edm_by_id()``, then
+calls ``get_analysis_by_name()``.
+
+**Arguments:**
+ - **analysis_name:**  Name of the analysis
+ - **analysis_id:**  ID of the analysis (``analysisId``, not
+   ``appAnalysisId``)
+ - **edm_name:**  Name of the EDM holding the analysis
+ - **exposure_id:**  Exposure ID of the EDM holding the analysis
+
+**Returns:**
+> The analysis ID
+
+**Raises:**
+ - **IRPValidationError:**  If both or neither of analysis_name and
+   analysis_id are given; if analysis_name is given without
+   exactly one of edm_name and exposure_id; if analysis_id is given
+   with edm_name or exposure_id; or if an argument is invalid
+ - **IRPAPIError:**  If the EDM or the analysis is not found or matches more
+   than once, or a search fails
 
 #### `delete_analysis`
 
@@ -4837,6 +4974,25 @@ Validate that a value is a positive integer.
 
 **Raises:**
  - **IRPValidationError:**  If value is not a positive integer
+
+#### `validate_exactly_one`
+
+```python
+def validate_exactly_one(first: Any, first_name: str, second: Any, second_name: str) -> None
+```
+
+Validate that exactly one of a name/ID pair was given.
+
+A value counts as given when it is not ``None``.
+
+**Arguments:**
+ - **first:**  First value of the pair, usually the name
+ - **first_name:**  Parameter name of the first value
+ - **second:**  Second value of the pair, usually the ID
+ - **second_name:**  Parameter name of the second value
+
+**Raises:**
+ - **IRPValidationError:**  If both values or neither value is given
 
 #### `validate_non_negative_int`
 
